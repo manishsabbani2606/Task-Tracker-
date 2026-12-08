@@ -3,6 +3,8 @@
 A daily work log for tracking hours and tasks and sending a weekly report to your manager.
 Live app: `worklog-cloud.html` (`index.html` redirects to it). Data is stored in Firebase (Auth + Firestore).
 
+Step-by-step technical guide: [PDF](docs/Work_Log_Technical_Guide.pdf) · [Word](docs/Work_Log_Technical_Guide.docx)
+
 ## Weekly report to your manager (free)
 1. Log your clock in/out times and tasks each day.
 2. On Friday, open **Weekly report**. Enter your manager's name and email once (saved to your profile). The subject is generated for you; reword it once and later weeks keep your wording with their own dates.
