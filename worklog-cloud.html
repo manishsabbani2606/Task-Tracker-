@@ -280,7 +280,7 @@
 
   /* ---- Forms ---- */
   label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
-  input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
+  input[type="text"], input[type="email"], input[type="number"], input[type="date"], input[type="time"], select {
     font-family: inherit;
     font-size: 14px;
     padding: 10px 12px;
@@ -460,6 +460,35 @@
   .day-block ul { list-style: none; margin: 6px 0 0; padding: 0; }
   .day-block li { font-size: 13px; padding: 3px 0; color: var(--text); }
   .day-block .status { color: var(--muted); font-size: 12px; }
+
+  /* ---- Report sharing + summary ---- */
+  .report-share { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); }
+  .report-share label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .report-share input { flex: 1 1 180px; min-width: 0; }
+  .report-share #managerName { flex: 0 1 170px; }
+  .share-note { font-size: 12.5px; color: var(--muted); font-weight: 600; flex-basis: 100%; }
+  .share-note:empty { display: none; }
+  .share-note.err { color: #b42318; }
+  .week-summary { margin: 0 0 14px; padding: 14px 16px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; color: var(--text); }
+  .week-summary .sum-line { font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .week-summary .sum-sub { color: var(--muted); font-size: 12.5px; }
+  .week-summary h4 { margin: 12px 0 4px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--amber-ink); }
+  .week-summary ul { margin: 0; padding-left: 18px; }
+  .week-summary li { padding: 2px 0; }
+  .carried-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--amber-soft); color: var(--amber-ink); vertical-align: middle; }
+
+  .friday-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--amber-soft); color: var(--amber-ink); font-size: 13.5px; }
+  .friday-banner[hidden] { display: none; }
+  .friday-banner > div { flex: 1 1 240px; }
+  .friday-banner .btn { margin-left: auto; }
+
+  /* ---- Toast ---- */
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 11px 14px 11px 18px; border-radius: 12px; background: #1f2328; color: #fff; font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-lg); }
+  .toast[hidden] { display: none; }
+  #toastText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast-action { background: transparent; border: 0; color: #fbbf24; font: inherit; font-weight: 800; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+  .toast-action:hover { background: rgba(255,255,255,.1); }
+  .toast-action[hidden] { display: none; }
 
   /* ---- Data & backup ---- */
   .backup-note { color: var(--muted); font-size: 13px; margin: 0 0 14px; line-height: 1.55; }
@@ -655,6 +684,7 @@
   :root[data-glass="on"] table.task-table th { background: transparent; }
   :root[data-glass="on"] input[type="text"],
   :root[data-glass="on"] input[type="number"],
+  :root[data-glass="on"] input[type="email"],
   :root[data-glass="on"] input[type="date"],
   :root[data-glass="on"] input[type="time"],
   :root[data-glass="on"] .auth-form input,
@@ -786,6 +816,12 @@
       </div>
     </section>
 
+    <section class="friday-banner" id="fridayBanner" hidden>
+      <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+      <div><b>It's the end of the week.</b> You haven't emailed this week's report to your manager yet.</div>
+      <button class="btn btn-primary" id="fridayGo" type="button">Review &amp; send</button>
+    </section>
+
     <section class="kpi-grid">
       <article class="kpi">
         <div class="kpi-top"><span class="kpi-chip chip-indigo"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-label">Hours today</span></div>
@@ -874,6 +910,7 @@
 
       <div class="submit-row">
         <button class="btn btn-primary" id="submitDayBtn">Submit</button>
+        <button class="btn btn-ghost" id="carryOverBtn" title="Copy unfinished tasks from your last logged day to this day"><svg class="ic" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>Carry over open tasks</button>
         <span class="submit-status" id="submitStatus"></span>
       </div>
 
@@ -884,7 +921,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="weeklyCard">
       <div class="card-head">
         <span class="card-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M3 21h18"/><rect x="5" y="11" width="3.4" height="7" rx="1"/><rect x="10.3" y="7" width="3.4" height="11" rx="1"/><rect x="15.6" y="13" width="3.4" height="5" rx="1"/></svg></span>
         <h2>Weekly report</h2>
@@ -892,10 +929,25 @@
           <label for="weekStart">Week of</label>
           <input type="date" id="weekStart">
           <button class="btn btn-ghost" id="previewWeek">Preview</button>
+          <button class="btn btn-secondary" id="exportCsv" title="Download this week's tasks as a spreadsheet (CSV)">CSV</button>
           <button class="btn btn-primary" id="exportPdf"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Export PDF</button>
         </div>
       </div>
+      <div class="report-share">
+        <label for="managerName">Manager</label>
+        <input type="text" id="managerName" placeholder="Manager's name" autocomplete="off">
+        <input type="email" id="managerEmail" placeholder="manager@company.com" autocomplete="email">
+        <select id="emailVia" aria-label="Which Outlook do you use?" title="Which Outlook do you use?">
+          <option value="app">Outlook app (PDF attached)</option>
+          <option value="work">Outlook on the web: work/school</option>
+          <option value="personal">Outlook.com (personal)</option>
+        </select>
+        <button class="btn btn-primary" id="emailReport"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email to manager</button>
+        <button class="btn btn-secondary" id="copyReport">Copy email text</button>
+        <span class="share-note" id="shareNote"></span>
+      </div>
       <div class="chart-wrap" id="weekChart"></div>
+      <div class="week-summary" id="weekSummary" hidden></div>
       <div class="week-total" id="weekTotal" style="display:none;"></div>
       <div id="weekPreview"></div>
     </section>
@@ -912,8 +964,14 @@
       </div>
     </section>
 
-    <footer>Data is stored locally in this browser · Nothing is sent anywhere</footer>
+    <footer>Your log is saved privately to your account and syncs across your devices</footer>
   </main>
+
+  <!-- ===== Toast (e.g. "Task deleted · Undo") ===== -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button class="toast-action" id="toastAction" type="button"></button>
+  </div>
 
   <!-- ===== Settings modal ===== -->
   <div class="modal-overlay" id="settingsModal" hidden>
@@ -962,14 +1020,14 @@
     </div>
   </div>
 
-  <!-- ===== Edit task modal (admin only) ===== -->
+  <!-- ===== Edit task modal ===== -->
   <div class="modal-overlay" id="editModal" hidden>
     <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="editTitle">
       <div class="modal-head">
         <span class="card-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>
         <div>
           <div class="modal-title" id="editTitle">Edit task</div>
-          <div class="modal-tag">Administrator edit</div>
+          <div class="modal-tag">Update the details of this task</div>
         </div>
         <button class="modal-close" id="editClose" aria-label="Close">✕</button>
       </div>
@@ -1164,15 +1222,14 @@ function calcHours(clockIn, clockOut) {
   if (mins < 0) mins += 24 * 60;
   return mins / 60;
 }
-function fmtHours(hoursDecimal) {
-  const h = Math.floor(hoursDecimal);
-  const m = Math.round((hoursDecimal - h) * 60);
-  return `${h}h ${m}m`;
-}
+// Round to whole minutes FIRST, then split, so values like 1.999h show
+// "2h 0m" instead of "1h 60m".
 function fmtMinutes(totalMinutes) {
-  const h = Math.floor(totalMinutes / 60);
-  const m = Math.round(totalMinutes % 60);
-  return `${h}h ${m}m`;
+  const mins = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+function fmtHours(hoursDecimal) {
+  return fmtMinutes((Number(hoursDecimal) || 0) * 60);
 }
 function sumTaskMinutes(tasks) {
   return tasks.reduce((sum, t) => sum + (Number(t.minutes) || 0), 0);
@@ -1282,7 +1339,7 @@ function renderDay() {
   clockOutInput.disabled = locked || ro;
   clockInBtn.disabled = locked || ro;
   clockOutBtn.disabled = locked || ro;
-  [taskInput, taskUser, taskTicket, taskCategory, taskPriority, taskMinutesInput, addBtn].forEach(el => { if (el) el.disabled = ro; });
+  [taskInput, taskUser, taskTicket, taskCategory, taskPriority, taskMinutesInput, addBtn, document.getElementById("carryOverBtn")].forEach(el => { if (el) el.disabled = ro; });
   submitDayBtn.disabled = ro;
 
   if (locked) {
@@ -1306,7 +1363,7 @@ function renderDay() {
     table.innerHTML =
       "<thead><tr><th>Task</th><th>User</th><th>Category</th><th>SLA Priority</th><th>Status</th><th>Time</th><th></th></tr></thead>";
     const tbody = document.createElement("tbody");
-    const canEdit = isAdmin() && !ro;   // admin editing their own log
+    const canEdit = !ro;   // anyone can edit tasks in their own log
     // Newest task first: iterate the entries in reverse while keeping the
     // real array index (used by delete/edit) intact.
     for (let idx = entries.length - 1; idx >= 0; idx--) {
@@ -1319,6 +1376,13 @@ function renderDay() {
       span.className = "task-text" + (entry.status === "Resolved" ? " done" : "");
       span.textContent = entry.text;
       tdTask.appendChild(span);
+      if (entry.carriedFrom) {
+        const ct = document.createElement("span");
+        ct.className = "carried-tag";
+        ct.textContent = "carried over";
+        ct.title = "Carried over from " + entry.carriedFrom;
+        tdTask.appendChild(ct);
+      }
       if (entry.ticket) {
         const tb = document.createElement("span");
         tb.className = "ticket-badge";
@@ -1390,10 +1454,22 @@ function renderDay() {
       const del = document.createElement("button");
       del.className = "btn-danger";
       del.textContent = "✕";
+      del.title = "Delete task";
+      del.setAttribute("aria-label", "Delete task");
+      del.disabled = ro;
       del.addEventListener("click", () => {
-        entries.splice(idx, 1);
+        if (isReadOnly()) return;
+        const [removed] = entries.splice(idx, 1);
+        const dayKey = fmtDate(currentDate);
         saveData(data);
         renderDay();
+        showToast(`Deleted “${removed.text}”`, "Undo", () => {
+          const d = getDayData(dayKey);
+          d.tasks.splice(Math.min(idx, d.tasks.length), 0, removed);
+          scheduleDaySave(dayKey);
+          renderDay();
+          renderWeekPreview();
+        });
       });
       actions.appendChild(del);
       tdDel.appendChild(actions);
@@ -1598,6 +1674,12 @@ previewWeekBtn.addEventListener("click", renderWeekPreview);
 exportPdfBtn.addEventListener("click", () => {
   const startVal = weekStartInput.value;
   if (!startVal) { alert("Pick a week start date first."); return; }
+  const { doc, filename } = buildWeeklyPdf(startVal);
+  doc.save(filename);
+});
+
+// Builds the weekly PDF without saving it, so it can be downloaded or attached to an email.
+function buildWeeklyPdf(startVal) {
   const days = buildWeekData(startVal);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -1672,7 +1754,20 @@ exportPdfBtn.addEventListener("click", () => {
     doc.text(card.value, card.x + 14, y + 40);
   });
   doc.setTextColor(0);
-  y += cardH + 22;
+  y += cardH + 18;
+
+  // ---- One-line summary for the manager ----
+  const weekSummary = buildWeekSummary(days);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(40);
+  doc.splitTextToSize(weekSummary.headline, contentWidth).forEach(ln => { doc.text(ln, marginX, y); y += 13; });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(110);
+  doc.text(`${weekSummary.inProgress} in progress · ${weekSummary.stillOpen.length} carried to next week`, marginX, y);
+  doc.setTextColor(0);
+  y += 24;
 
   // ---- Attendance summary table ----
   ensureSpace(24 + (days.length + 1) * 20);
@@ -1817,6 +1912,28 @@ exportPdfBtn.addEventListener("click", () => {
     });
   }
 
+  // ---- Carried to next week ----
+  if (weekSummary.stillOpen.length) {
+    y += 26;
+    ensureSpace(40);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(0);
+    doc.text("Carried to Next Week", marginX, y);
+    y += 16;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    weekSummary.stillOpen.forEach(t => {
+      const lines = doc.splitTextToSize("•  " + taskLine(t) + " — " + (t.status || "Open"), contentWidth - 10);
+      ensureSpace(lines.length * 12 + 4);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(0);
+      lines.forEach(ln => { doc.text(ln, marginX + 4, y); y += 12; });
+      y += 2;
+    });
+  }
+
   // ---- Footer page numbers ----
   const pageCount = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pageCount; p++) {
@@ -1829,8 +1946,8 @@ exportPdfBtn.addEventListener("click", () => {
   }
 
   const filename = `Weekly_Report_${days[0].key}_to_${days[6].key}.pdf`;
-  doc.save(filename);
-});
+  return { doc, filename, days };
+}
 
 // ---- Dashboard KPIs ----
 function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
@@ -1905,6 +2022,354 @@ const _renderWeekPreview = renderWeekPreview;
 renderWeekPreview = function () { _renderWeekPreview(); renderWeekChart(); };
 previewWeekBtn.addEventListener("click", renderWeekChart);
 weekStartInput.addEventListener("change", () => { renderWeekPreview(); });
+
+// ============================================================================
+//  Weekly report: summary, carry-over, CSV / text export, and email to manager
+// ============================================================================
+
+function escH(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function taskKey(t) {
+  return t.ticket ? "#" + String(t.ticket).trim().toLowerCase() : String(t.text || "").trim().toLowerCase();
+}
+function weekRangeLabel(days) {
+  const o = { weekday: "short", month: "short", day: "numeric" };
+  return days[0].date.toLocaleDateString(undefined, o) + " – " +
+    days[6].date.toLocaleDateString(undefined, { ...o, year: "numeric" });
+}
+
+// One summary object used by the preview, PDF, CSV, text and email.
+// A task carried over to later days is counted once, with its latest status.
+function buildWeekSummary(days) {
+  const latest = new Map();
+  let taskMinutes = 0, hours = 0, daysWorked = 0;
+  const catMinutes = {}, catCount = {};
+  days.forEach(d => {
+    hours += d.hours;
+    taskMinutes += d.taskMinutes;
+    if (d.hours > 0 || d.entries.length) daysWorked++;
+    d.entries.forEach(e => {
+      latest.set(taskKey(e), { ...e, dayKey: d.key, date: d.date });
+      catMinutes[e.category] = (catMinutes[e.category] || 0) + (Number(e.minutes) || 0);
+      catCount[e.category] = (catCount[e.category] || 0) + 1;
+    });
+  });
+  const unique = [...latest.values()];
+  const resolved = unique.filter(t => t.status === "Resolved").length;
+  const inProgress = unique.filter(t => t.status === "In Progress").length;
+  const stillOpen = unique.filter(t => t.status !== "Resolved");
+  const cats = Object.keys(catCount);
+  const byTime = cats.some(c => catMinutes[c] > 0);
+  cats.sort((a, b) => byTime ? catMinutes[b] - catMinutes[a] : catCount[b] - catCount[a]);
+  const topCategory = cats[0] || "";
+  const headline = unique.length
+    ? `Resolved ${resolved} of ${unique.length} task${unique.length === 1 ? "" : "s"} · ${fmtHours(hours)} worked over ${daysWorked} day${daysWorked === 1 ? "" : "s"}` +
+      (topCategory ? ` · Top category: ${topCategory}` + (byTime ? ` (${fmtMinutes(catMinutes[topCategory])})` : "") : "")
+    : `${fmtHours(hours)} worked over ${daysWorked} day${daysWorked === 1 ? "" : "s"} · No tasks logged`;
+  return { total: unique.length, resolved, inProgress, stillOpen, hours, taskMinutes, daysWorked, topCategory, headline };
+}
+function taskLine(t) {
+  return (t.ticket ? "#" + t.ticket + " " : "") + t.text + (t.user ? " (" + t.user + ")" : "");
+}
+
+// ---- Summary block in the weekly preview ----
+const weekSummaryEl = document.getElementById("weekSummary");
+function renderWeekSummary() {
+  if (!weekSummaryEl || !weekStartInput.value) return;
+  const days = buildWeekData(weekStartInput.value);
+  const s = buildWeekSummary(days);
+  if (!s.total && !s.hours) { weekSummaryEl.hidden = true; return; }
+  let html = `<div class="sum-line">${escH(s.headline)}</div>` +
+    `<div class="sum-sub">${s.inProgress} in progress · ${fmtMinutes(s.taskMinutes)} logged on tasks</div>`;
+  if (s.stillOpen.length) {
+    html += `<h4>Carried to next week (${s.stillOpen.length})</h4><ul>` +
+      s.stillOpen.map(t => `<li>${escH(taskLine(t))} — ${escH(t.status || "Open")}</li>`).join("") + "</ul>";
+  }
+  weekSummaryEl.innerHTML = html;
+  weekSummaryEl.hidden = false;
+}
+const _renderWeekPreview2 = renderWeekPreview;
+renderWeekPreview = function () { _renderWeekPreview2(); renderWeekSummary(); updateFridayBanner(); };
+
+// ---- CSV export ----
+function csvCell(v) {
+  let s = String(v == null ? "" : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;           // stop spreadsheet formula injection
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const exportCsvBtn = document.getElementById("exportCsv");
+if (exportCsvBtn) exportCsvBtn.addEventListener("click", () => {
+  if (!weekStartInput.value) { alert("Pick a week start date first."); return; }
+  const days = buildWeekData(weekStartInput.value);
+  const rows = [["Date", "Day", "Clock In", "Clock Out", "Hours Worked", "Ticket", "Task", "End User", "Category", "SLA Priority", "Status", "Task Minutes"]];
+  days.forEach(d => {
+    const base = [d.key, d.date.toLocaleDateString(undefined, { weekday: "long" }), d.clockIn || "", d.clockOut || "", d.hours ? d.hours.toFixed(2) : ""];
+    if (!d.entries.length) { if (d.hours) rows.push([...base, "", "", "", "", "", "", ""]); return; }
+    d.entries.forEach(e => rows.push([...base, e.ticket || "", e.text, e.user || "", e.category, e.priority, e.status || "Open", Number(e.minutes) || 0]));
+  });
+  const csv = "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+  downloadFile(`Weekly_Report_${days[0].key}_to_${days[6].key}.csv`, csv, "text/csv;charset=utf-8");
+});
+
+// ---- Manager details (saved on the user's profile) ----
+const managerEmailInput = document.getElementById("managerEmail");
+const managerNameInput = document.getElementById("managerName");
+const emailVia = document.getElementById("emailVia");
+const emailReportBtn = document.getElementById("emailReport");
+const copyReportBtn = document.getElementById("copyReport");
+const shareNote = document.getElementById("shareNote");
+function setShareNote(msg, isErr) { shareNote.textContent = msg || ""; shareNote.className = "share-note" + (isErr ? " err" : ""); }
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const EMAIL_VIA_KEY = "worklog_email_via";
+if (emailVia) emailVia.value = localStorage.getItem(EMAIL_VIA_KEY) || "app";
+if (emailVia) emailVia.addEventListener("change", () => localStorage.setItem(EMAIL_VIA_KEY, emailVia.value));
+
+function syncShareControls() {
+  const ro = isReadOnly();
+  if (managerEmailInput && document.activeElement !== managerEmailInput) managerEmailInput.value = (profile && profile.managerEmail) || "";
+  if (managerNameInput && document.activeElement !== managerNameInput) managerNameInput.value = (profile && profile.managerName) || "";
+  [managerEmailInput, managerNameInput, emailVia, emailReportBtn].forEach(el => { if (el) el.disabled = ro; });
+}
+async function saveManagerField(field, value, msg) {
+  if (!currentUser || isReadOnly()) return;
+  try {
+    await db.collection("users").doc(currentUser.uid).set({ [field]: value }, { merge: true });
+    if (profile) profile[field] = value;
+    if (msg) setShareNote(msg);
+  } catch (e) { setShareNote("Couldn't save (" + (e.message || e) + ").", true); }
+}
+if (managerEmailInput) managerEmailInput.addEventListener("change", () => {
+  const em = managerEmailInput.value.trim().toLowerCase();
+  if (em && !EMAIL_RE.test(em)) { setShareNote("That doesn't look like a valid email address.", true); return; }
+  saveManagerField("managerEmail", em, em ? "Saved. Reports will be addressed to " + em + "." : "Manager email cleared.");
+});
+if (managerNameInput) managerNameInput.addEventListener("change", () => {
+  saveManagerField("managerName", managerNameInput.value.trim(), "");
+});
+
+// ---- The email itself: short, professional cover note; full detail is in the PDF ----
+function weekReportSubject(days) {
+  const p = activeProfile();
+  return `Weekly Work Report — ${p.fullName ? p.fullName + " — " : ""}${weekRangeLabel(days)}`;
+}
+function buildEmailParts(days) {
+  const s = buildWeekSummary(days);
+  const p = activeProfile();
+  const mgr = (managerNameInput && managerNameInput.value.trim()) || (profile && profile.managerName) || "";
+  const greeting = mgr ? `Hi ${firstName(mgr)},` : "Hello,";
+  const done = [...new Map(days.flatMap(d => d.entries).filter(e => e.status === "Resolved").map(e => [taskKey(e), e])).values()];
+  const facts = [
+    `Hours worked: ${fmtHours(s.hours)} across ${s.daysWorked} day${s.daysWorked === 1 ? "" : "s"}`,
+    `Tasks: ${s.total} total — ${s.resolved} resolved, ${s.inProgress} in progress, ${s.total - s.resolved - s.inProgress} open`,
+    `Time logged on tasks: ${fmtMinutes(s.taskMinutes)}` + (s.topCategory ? ` (main focus: ${s.topCategory})` : ""),
+  ];
+  const sig = [p.fullName || "", [p.role, p.company].filter(Boolean).join(", ")].filter(Boolean);
+  const MAX = 12;
+  const doneShown = done.slice(0, MAX), openShown = s.stillOpen.slice(0, MAX);
+
+  const t = [greeting, "", `Please find attached my weekly work report for ${weekRangeLabel(days)}.`, "", "Summary"];
+  facts.forEach(f => t.push("• " + f));
+  if (doneShown.length) { t.push("", "Completed this week"); doneShown.forEach(e => t.push("• " + taskLine(e))); if (done.length > MAX) t.push(`• …and ${done.length - MAX} more (see attached report)`); }
+  if (openShown.length) { t.push("", "Carried to next week"); openShown.forEach(e => t.push(`• ${taskLine(e)} — ${e.status || "Open"}`)); if (s.stillOpen.length > MAX) t.push(`• …and ${s.stillOpen.length - MAX} more`); }
+  t.push("", "The attached PDF has the full day-by-day timesheet and task log. Please let me know if you have any questions.", "", "Best regards,", ...sig);
+  const text = t.join("\n");
+
+  const P = 'style="margin:0 0 12px"';
+  const H = 'style="margin:16px 0 6px;font-size:14px;color:#1f2328"';
+  const UL = 'style="margin:0 0 12px;padding-left:20px"';
+  const li = x => `<li style="padding:1px 0">${escH(x)}</li>`;
+  let h = `<div style="font-family:Calibri,Arial,Helvetica,sans-serif;font-size:14px;color:#1f2328;line-height:1.5">`;
+  h += `<p ${P}>${escH(greeting)}</p><p ${P}>Please find attached my weekly work report for <b>${escH(weekRangeLabel(days))}</b>.</p>`;
+  h += `<div ${H}><b>Summary</b></div><ul ${UL}>${facts.map(li).join("")}</ul>`;
+  if (doneShown.length) h += `<div ${H}><b>Completed this week</b></div><ul ${UL}>${doneShown.map(e => li(taskLine(e))).join("")}${done.length > MAX ? li(`…and ${done.length - MAX} more (see attached report)`) : ""}</ul>`;
+  if (openShown.length) h += `<div ${H}><b>Carried to next week</b></div><ul ${UL}>${openShown.map(e => li(`${taskLine(e)} — ${e.status || "Open"}`)).join("")}${s.stillOpen.length > MAX ? li(`…and ${s.stillOpen.length - MAX} more`) : ""}</ul>`;
+  h += `<p ${P}>The attached PDF has the full day-by-day timesheet and task log. Please let me know if you have any questions.</p>`;
+  h += `<p style="margin:0">Best regards,<br>${sig.map(escH).join("<br>")}</p></div>`;
+  return { text, html: h };
+}
+
+// ---- .eml draft: opens in the Outlook desktop app as an unsent message with the PDF attached ----
+function b64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function wrap76(b64) { return b64.replace(/.{1,76}/g, "$&\r\n"); }
+function mimeWord(str) { return /^[\x20-\x7e]*$/.test(str) ? str : "=?UTF-8?B?" + b64Utf8(str) + "?="; }
+function buildEml({ to, subject, text, html, pdfB64, pdfName }) {
+  const rnd = () => Math.random().toString(36).slice(2);
+  const mixed = "----=_WorkLog_mixed_" + rnd(), alt = "----=_WorkLog_alt_" + rnd();
+  // No From: header, so Outlook sends from whichever account it is signed in to.
+  const domain = "worklog.local";
+  return [
+    "X-Unsent: 1",
+    "To: " + to,
+    "Subject: " + mimeWord(subject),
+    "Date: " + new Date().toUTCString().replace("GMT", "+0000"),
+    "Message-ID: <" + rnd() + rnd() + "@" + domain + ">",
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${mixed}"`,
+    "",
+    "--" + mixed,
+    `Content-Type: multipart/alternative; boundary="${alt}"`,
+    "",
+    "--" + alt,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap76(b64Utf8(text)),
+    "--" + alt,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap76(b64Utf8("<!DOCTYPE html><html><body>" + html + "</body></html>")),
+    "--" + alt + "--",
+    "",
+    "--" + mixed,
+    `Content-Type: application/pdf; name="${pdfName}"`,
+    `Content-Disposition: attachment; filename="${pdfName}"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap76(pdfB64),
+    "--" + mixed + "--",
+    "",
+  ].join("\r\n");
+}
+
+if (copyReportBtn) copyReportBtn.addEventListener("click", async () => {
+  if (!weekStartInput.value) return;
+  const text = buildEmailParts(buildWeekData(weekStartInput.value)).text;
+  try { await navigator.clipboard.writeText(text); setShareNote("Email text copied — paste it into a new message."); }
+  catch (e) { window.prompt("Copy the email text:", text); }
+});
+
+async function markReportPrepared(weekKey, to) {
+  if (!currentUser) return;
+  const entry = { preparedAt: new Date().toISOString(), to };
+  if (profile) profile.reportsSent = { ...(profile.reportsSent || {}), [weekKey]: entry };
+  try { await db.collection("users").doc(currentUser.uid).set({ reportsSent: { [weekKey]: entry } }, { merge: true }); }
+  catch (e) { console.error("markReportPrepared", e); }
+  updateFridayBanner();
+}
+
+const OUTLOOK_WEB = {
+  work: "https://outlook.office.com/mail/deeplink/compose",       // Microsoft 365 work / school
+  personal: "https://outlook.live.com/mail/0/deeplink/compose",   // Outlook.com / Hotmail
+};
+
+if (emailReportBtn) emailReportBtn.addEventListener("click", () => {
+  if (isReadOnly()) return;
+  if (!weekStartInput.value) { setShareNote("Pick a week first.", true); return; }
+  const to = (managerEmailInput.value || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(to)) { setShareNote("Enter your manager's email first.", true); managerEmailInput.focus(); return; }
+  if (!profile || profile.managerEmail !== to) managerEmailInput.dispatchEvent(new Event("change"));
+  if (!window.jspdf) { setShareNote("The PDF library didn't load — check your connection and reload the page.", true); return; }
+
+  const { doc, filename, days } = buildWeeklyPdf(weekStartInput.value);
+  const subject = weekReportSubject(days);
+  const { text, html } = buildEmailParts(days);
+  const via = (emailVia && emailVia.value) || "app";
+
+  if (via === "app") {
+    const pdfB64 = doc.output("datauristring").split(",")[1];
+    const eml = buildEml({ to, subject, text, html, pdfB64, pdfName: filename });
+    downloadFile(filename.replace(/\.pdf$/, ".eml"), eml, "message/rfc822");
+    setShareNote("Downloaded your email draft (.eml). Open it — it opens in Outlook with the PDF already attached. Review it and press Send.");
+  } else {
+    // Outlook on the web can't receive an attachment from a link, so download the
+    // PDF and open a compose window with everything else filled in.
+    const url = (OUTLOOK_WEB[via] || OUTLOOK_WEB.work) + "?to=" + encodeURIComponent(to) +
+      "&subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
+    let win = null;
+    try { win = window.open(url, "_blank"); } catch (e) {}
+    doc.save(filename);
+    setShareNote(win
+      ? "Outlook opened with your email written. Attach the PDF that just downloaded (" + filename + "), then press Send."
+      : "Your browser blocked the Outlook window — allow pop-ups for this site and try again. The PDF has been downloaded.", !win);
+  }
+  markReportPrepared(days[0].key, to);
+});
+
+// ---- Friday reminder ----
+const fridayBanner = document.getElementById("fridayBanner");
+function updateFridayBanner() {
+  if (!fridayBanner) return;
+  const now = new Date();
+  const dow = now.getDay();                       // 5 = Fri, 6 = Sat, 0 = Sun
+  const weekKey = fmtDate(getMonday(now));
+  const sent = profile && profile.reportsSent && profile.reportsSent[weekKey];
+  const show = !!currentUser && !isReadOnly() && (dow === 5 || dow === 6 || dow === 0) && !sent;
+  fridayBanner.hidden = !show;
+  syncShareControls();
+}
+const fridayGo = document.getElementById("fridayGo");
+if (fridayGo) fridayGo.addEventListener("click", () => {
+  weekStartInput.value = fmtDate(getMonday(new Date()));
+  renderWeekPreview();
+  document.getElementById("weeklyCard").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// ---- Carry unfinished tasks forward ----
+const carryOverBtn = document.getElementById("carryOverBtn");
+if (carryOverBtn) carryOverBtn.addEventListener("click", () => {
+  if (isReadOnly()) return;
+  const key = fmtDate(currentDate);
+  const today = getDayData(key);
+  let srcKey = null, src = null;
+  for (let i = 1; i <= 14; i++) {                 // look back up to two weeks
+    const d = new Date(currentDate);
+    d.setDate(d.getDate() - i);
+    const k = fmtDate(d);
+    if (data[k] && getDayData(k).tasks.length) { srcKey = k; src = getDayData(k); break; }
+  }
+  if (!src) { showToast("No earlier day with tasks in the last two weeks."); return; }
+  const have = new Set(today.tasks.map(taskKey));
+  const copies = src.tasks
+    .filter(t => t.status !== "Resolved" && !have.has(taskKey(t)))
+    .map(t => ({ ...t, minutes: 0, carriedFrom: t.carriedFrom || srcKey }));
+  const label = new Date(srcKey + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  if (!copies.length) { showToast("Nothing to carry over — everything from " + label + " is resolved or already here."); return; }
+  const before = today.tasks.length;
+  today.tasks.push(...copies);
+  saveData(data);
+  renderDay();
+  showToast(`Carried over ${copies.length} open task${copies.length === 1 ? "" : "s"} from ${label}`, "Undo", () => {
+    const d = getDayData(key);
+    d.tasks.splice(before, copies.length);
+    scheduleDaySave(key);
+    renderDay();
+  });
+});
+
+// ---- Toast with optional action (used for Undo) ----
+const toastEl = document.getElementById("toast");
+const toastText = document.getElementById("toastText");
+const toastAction = document.getElementById("toastAction");
+let toastTimer = null, toastHandler = null;
+function showToast(msg, actionLabel, onAction) {
+  clearTimeout(toastTimer);
+  toastText.textContent = msg;
+  toastHandler = onAction || null;
+  toastAction.hidden = !onAction;
+  toastAction.textContent = actionLabel || "";
+  toastEl.hidden = false;
+  toastTimer = setTimeout(() => { toastEl.hidden = true; toastHandler = null; }, onAction ? 7000 : 3500);
+}
+toastAction.addEventListener("click", () => {
+  const fn = toastHandler;
+  toastEl.hidden = true; toastHandler = null; clearTimeout(toastTimer);
+  if (fn) fn();
+});
 
 // ============================================================================
 //  Cloud auth (Firebase) + admin
@@ -2281,10 +2746,10 @@ document.getElementById("glassToggle").addEventListener("change", (e) => setGlas
 document.getElementById("darkToggle").addEventListener("change", (e) => setTheme(e.target.checked ? "dark" : "light"));
 settingsModal.addEventListener("click", (e) => { if (e.target === settingsModal) closeSettings(); });
 
-// ---- Admin task editing ----
+// ---- Task editing (any user, own log only) ----
 let editingIndex = -1;
 function openEditModal(idx) {
-  if (!(isAdmin() && !isReadOnly())) return;   // admin-only, own log only
+  if (isReadOnly()) return;   // never edit someone else's log
   const day = getDayData(fmtDate(currentDate));
   const t = day.tasks[idx];
   if (!t) return;
