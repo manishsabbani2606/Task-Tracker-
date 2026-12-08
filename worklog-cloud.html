@@ -938,9 +938,9 @@
         <input type="text" id="managerName" placeholder="Manager's name" autocomplete="off">
         <input type="email" id="managerEmail" placeholder="manager@company.com" autocomplete="email">
         <select id="emailVia" aria-label="Which Outlook do you use?" title="Which Outlook do you use?">
-          <option value="app">Outlook app (PDF attached)</option>
-          <option value="work">Outlook on the web: work/school</option>
+          <option value="work" selected>Outlook on the web: work/school</option>
           <option value="personal">Outlook.com (personal)</option>
+          <option value="app">Outlook app (PDF attached)</option>
         </select>
         <button class="btn btn-primary" id="emailReport"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email to manager</button>
         <button class="btn btn-secondary" id="copyReport">Copy email text</button>
@@ -2131,7 +2131,7 @@ const shareNote = document.getElementById("shareNote");
 function setShareNote(msg, isErr) { shareNote.textContent = msg || ""; shareNote.className = "share-note" + (isErr ? " err" : ""); }
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const EMAIL_VIA_KEY = "worklog_email_via";
-if (emailVia) emailVia.value = localStorage.getItem(EMAIL_VIA_KEY) || "app";
+if (emailVia) emailVia.value = localStorage.getItem(EMAIL_VIA_KEY) || "work";   // default: Outlook on the web
 if (emailVia) emailVia.addEventListener("change", () => localStorage.setItem(EMAIL_VIA_KEY, emailVia.value));
 
 function syncShareControls() {
@@ -2278,7 +2278,7 @@ if (emailReportBtn) emailReportBtn.addEventListener("click", () => {
   const { doc, filename, days } = buildWeeklyPdf(weekStartInput.value);
   const subject = weekReportSubject(days);
   const { text, html } = buildEmailParts(days);
-  const via = (emailVia && emailVia.value) || "app";
+  const via = (emailVia && emailVia.value) || "work";
 
   if (via === "app") {
     const pdfB64 = doc.output("datauristring").split(",")[1];
