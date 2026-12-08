@@ -940,9 +940,11 @@
         <label for="managerName">Manager</label>
         <input type="text" id="managerName" placeholder="Manager's name" autocomplete="off">
         <input type="email" id="managerEmail" placeholder="manager@company.com" autocomplete="email">
-        <select id="emailVia" aria-label="Which Outlook do you use?" title="Which Outlook do you use?">
+        <select id="emailVia" aria-label="Which email do you send from?" title="Which email do you send from?">
+          <option value="gmail">Gmail, PDF attached automatically (Google sign-in)</option>
+          <option value="gmailweb" selected>Gmail on the web (attach PDF yourself)</option>
           <option value="auto">Outlook, PDF attached automatically (Microsoft sign-in)</option>
-          <option value="work" selected>Outlook on the web: work/school (attach PDF yourself)</option>
+          <option value="work">Outlook on the web: work/school (attach PDF yourself)</option>
           <option value="personal">Outlook.com personal (attach PDF yourself)</option>
           <option value="app">Outlook app (PDF attached)</option>
         </select>
@@ -2143,9 +2145,16 @@ const MS_GRAPH = {
   redirectUri: new URL("auth-redirect.html", location.href).href,     // must be registered as a SPA redirect URI
   scopes: "openid offline_access Mail.ReadWrite",
 };
+// Google sign-in settings for "Gmail, PDF attached automatically" (see the guide, section 6.6).
+const GMAIL_API = {
+  clientId: "",                                                       // OAuth 2.0 Client ID (Web application), ends in .apps.googleusercontent.com
+  redirectUri: new URL("auth-redirect.html", location.href).href,     // must be an "Authorized redirect URI" on that client
+  scopes: "https://www.googleapis.com/auth/gmail.compose",            // create drafts only; cannot read your mail
+};
 function graphReady() { return !!MS_GRAPH.clientId; }
-function defaultEmailVia() { return (typeof graphReady === "function" && graphReady()) ? "auto" : "work"; }
-if (emailVia) emailVia.value = localStorage.getItem(EMAIL_VIA_KEY) || defaultEmailVia();   // default: Outlook on the web
+function gmailReady() { return !!GMAIL_API.clientId; }
+function defaultEmailVia() { return gmailReady() ? "gmail" : "gmailweb"; }
+if (emailVia) emailVia.value = localStorage.getItem(EMAIL_VIA_KEY) || defaultEmailVia();   // default: Gmail
 if (emailVia) emailVia.addEventListener("change", () => localStorage.setItem(EMAIL_VIA_KEY, emailVia.value));
 
 function syncShareControls() {
@@ -2242,13 +2251,13 @@ function b64Utf8(str) {
 }
 function wrap76(b64) { return b64.replace(/.{1,76}/g, "$&\r\n"); }
 function mimeWord(str) { return /^[\x20-\x7e]*$/.test(str) ? str : "=?UTF-8?B?" + b64Utf8(str) + "?="; }
-function buildEml({ to, subject, text, html, pdfB64, pdfName }) {
+function buildEml({ to, subject, text, html, pdfB64, pdfName, unsent = true }) {
   const rnd = () => Math.random().toString(36).slice(2);
   const mixed = "----=_WorkLog_mixed_" + rnd(), alt = "----=_WorkLog_alt_" + rnd();
   // No From: header, so Outlook sends from whichever account it is signed in to.
   const domain = "worklog.local";
   return [
-    "X-Unsent: 1",
+    ...(unsent ? ["X-Unsent: 1"] : []),
     "To: " + to,
     "Subject: " + mimeWord(subject),
     "Date: " + new Date().toUTCString().replace("GMT", "+0000"),
@@ -2374,6 +2383,58 @@ async function createOutlookDraft(token, { to, subject, html, pdfB64, pdfName })
   return j;   // includes webLink: opens this draft in Outlook on the web
 }
 
+// ---- Gmail with the PDF attached automatically (Gmail API, free) ----
+// Signs in to your Google account in a pop-up, creates a DRAFT in your own Gmail
+// with the PDF attached, then opens that draft so you can press Send. Nothing is
+// sent without you. Needs a free OAuth client ID from Google Cloud (see the guide).
+const GMAIL_TOKEN_KEY = "worklog_gmail_token";
+function cachedGmailToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(GMAIL_TOKEN_KEY) || "null");
+    return t && t.expiresAt > Date.now() + 60000 ? t.accessToken : null;
+  } catch (e) { return null; }
+}
+// Browser ("implicit") sign-in in a pop-up the caller opened inside the click.
+async function gmailSignIn(win) {
+  const state = randomString(16);
+  win.location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+    client_id: GMAIL_API.clientId, response_type: "token", redirect_uri: GMAIL_API.redirectUri,
+    scope: GMAIL_API.scopes, state, include_granted_scopes: "true", prompt: "select_account",
+  });
+  const q = await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (win.closed) { clearInterval(timer); reject(new Error("the sign-in window was closed")); return; }
+      if (Date.now() - started > 5 * 60000) { clearInterval(timer); reject(new Error("sign-in timed out")); return; }
+      let href = "";
+      try { href = win.location.href; } catch (e) { return; }   // still on Google's site
+      if (!href.startsWith(GMAIL_API.redirectUri)) return;
+      clearInterval(timer);
+      const u = new URL(href);
+      resolve(new URLSearchParams(u.hash.slice(1) || u.search.slice(1)));
+    }, 300);
+  });
+  if (q.get("state") !== state) throw new Error("sign-in response did not match (state)");
+  if (q.get("error")) throw new Error(q.get("error_description") || q.get("error"));
+  const accessToken = q.get("access_token");
+  if (!accessToken) throw new Error("Google did not return a sign-in token");
+  sessionStorage.setItem(GMAIL_TOKEN_KEY, JSON.stringify({ accessToken, expiresAt: Date.now() + (Number(q.get("expires_in")) || 3600) * 1000 }));
+  return accessToken;
+}
+async function createGmailDraft(token, eml) {
+  const raw = btoa(unescape(encodeURIComponent(eml))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: { raw } }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 401) sessionStorage.removeItem(GMAIL_TOKEN_KEY);
+  if (!res.ok) { const err = new Error((j.error && j.error.message) || ("Gmail returned " + res.status)); err.status = res.status; throw err; }
+  return j;   // { id, message: { id, threadId } }
+}
+const GMAIL_COMPOSE = "https://mail.google.com/mail/?view=cm&fs=1";
+
 if (emailReportBtn) emailReportBtn.addEventListener("click", async () => {
   if (isReadOnly()) return;
   if (!weekStartInput.value) { setShareNote("Pick a week first.", true); return; }
@@ -2390,6 +2451,36 @@ if (emailReportBtn) emailReportBtn.addEventListener("click", async () => {
   if (via === "auto" && !graphReady()) {
     prefix = "Automatic attaching isn't switched on yet (it needs the one-time Microsoft setup in the guide). ";
     via = "work";
+  }
+  if (via === "gmail" && !gmailReady()) {
+    prefix = "Automatic attaching isn't switched on yet (it needs the one-time Google setup in the guide). ";
+    via = "gmailweb";
+  }
+
+  if (via === "gmail") {
+    const win = window.open("about:blank", "_blank", "width=1000,height=760");
+    if (!win) { setShareNote("Your browser blocked the Gmail window — allow pop-ups for this site and try again.", true); return; }
+    emailReportBtn.disabled = true;
+    setShareNote("Preparing your email in Gmail…");
+    try {
+      const eml = buildEml({ to, subject, text, html, pdfB64: doc.output("datauristring").split(",")[1], pdfName: filename, unsent: false });
+      const cached = cachedGmailToken();
+      let draft;
+      try { draft = await createGmailDraft(cached || await gmailSignIn(win), eml); }
+      catch (err) {
+        if (!cached || err.status !== 401) throw err;                       // a saved sign-in may have expired: sign in once more
+        draft = await createGmailDraft(await gmailSignIn(win), eml);
+      }
+      win.location.href = "https://mail.google.com/mail/u/0/#drafts?compose=" + encodeURIComponent(draft.message.id);
+      setShareNote("✓ Your email is ready in Gmail with " + filename + " attached (also saved in your Drafts). Review it and press Send.");
+      markReportPrepared(days[0].key, to);
+    } catch (e) {
+      try { win.close(); } catch (e2) {}
+      setShareNote("Couldn't prepare the Gmail draft: " + (e.message || e) + ". You can choose “Gmail on the web” in the list and attach the PDF yourself.", true);
+    } finally {
+      emailReportBtn.disabled = isReadOnly();
+    }
+    return;
   }
 
   if (via === "auto") {
@@ -2418,6 +2509,16 @@ if (emailReportBtn) emailReportBtn.addEventListener("click", async () => {
     const eml = buildEml({ to, subject, text, html, pdfB64, pdfName: filename });
     downloadFile(filename.replace(/\.pdf$/, ".eml"), eml, "message/rfc822");
     setShareNote("Downloaded your email draft (.eml). Open it — it opens in the Outlook app with the PDF already attached. Review it and press Send.");
+  } else if (via === "gmailweb") {
+    // Gmail's compose link can't carry an attachment either: download the PDF too.
+    const url = GMAIL_COMPOSE + "&to=" + encodeURIComponent(to) +
+      "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
+    let win = null;
+    try { win = window.open(url, "_blank"); } catch (e) {}
+    doc.save(filename);
+    setShareNote(prefix + (win
+      ? "Gmail opened with your email written. Attach the PDF that just downloaded (" + filename + "), then press Send."
+      : "Your browser blocked the Gmail window — allow pop-ups for this site and try again. The PDF has been downloaded."), !win);
   } else {
     // Outlook on the web can't receive an attachment from a link, so download the
     // PDF and open a compose window with everything else filled in.
