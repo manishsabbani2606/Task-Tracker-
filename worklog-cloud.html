@@ -1619,7 +1619,11 @@ function buildWeekData(startDateStr) {
       taskMinutes: sumTaskMinutes(day.tasks),
     });
   }
-  return days;
+  // The report covers the working week, Monday to Friday. Saturday or Sunday is
+  // added only when you actually logged time or tasks on it, so no work is lost.
+  let last = 4;
+  for (let i = 5; i < 7; i++) if (days[i].hours > 0 || days[i].entries.length) last = i;
+  return days.slice(0, last + 1);
 }
 
 function renderWeekPreview() {
@@ -1707,7 +1711,7 @@ function buildWeeklyPdf(startVal) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 48;
   const contentWidth = pageWidth - marginX * 2;
-  const weekEnd = new Date(days[6].date);
+  const weekEnd = new Date(days[days.length - 1].date);
   const totalHours = days.reduce((sum, d) => sum + d.hours, 0);
   const totalTaskMinutes = days.reduce((sum, d) => sum + d.taskMinutes, 0);
 
@@ -1964,7 +1968,7 @@ function buildWeeklyPdf(startVal) {
     doc.setTextColor(0);
   }
 
-  const filename = `Weekly_Report_${days[0].key}_to_${days[6].key}.pdf`;
+  const filename = `Weekly_Report_${days[0].key}_to_${days[days.length - 1].key}.pdf`;
   return { doc, filename, days };
 }
 
@@ -2009,7 +2013,7 @@ function renderWeekChart() {
   const rawMax = Math.max(...days.map(d => d.hours), 0);
   const maxH = Math.max(8, Math.ceil(rawMax));
   const step = maxH <= 8 ? 2 : (maxH <= 12 ? 3 : 4);
-  const slot = plotW / 7;
+  const slot = plotW / days.length;
   const barW = Math.min(40, slot * 0.5);
   const baseY = padT + plotH;
   let grid = "", bars = "", labels = "";
@@ -2056,7 +2060,7 @@ function taskKey(t) {
 function weekRangeLabel(days) {
   const o = { weekday: "short", month: "short", day: "numeric" };
   return days[0].date.toLocaleDateString(undefined, o) + " – " +
-    days[6].date.toLocaleDateString(undefined, { ...o, year: "numeric" });
+    days[days.length - 1].date.toLocaleDateString(undefined, { ...o, year: "numeric" });
 }
 
 // One summary object used by the preview, PDF, CSV, text and email.
@@ -2137,7 +2141,7 @@ if (exportCsvBtn) exportCsvBtn.addEventListener("click", () => {
     d.entries.forEach(e => rows.push([...base, e.ticket || "", e.text, e.user || "", e.category, e.priority, e.status || "Open", Number(e.minutes) || 0]));
   });
   const csv = "﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
-  downloadFile(`Weekly_Report_${days[0].key}_to_${days[6].key}.csv`, csv, "text/csv;charset=utf-8");
+  downloadFile(`Weekly_Report_${days[0].key}_to_${days[days.length - 1].key}.csv`, csv, "text/csv;charset=utf-8");
 });
 
 // ---- Manager details (saved on the user's profile) ----
