@@ -579,6 +579,8 @@
   .set-list .set-item:last-child { border-bottom: none; }
   .set-item .set-k { font-size: 12px; color: var(--muted); font-weight: 600; min-width: 92px; }
   .set-item .set-v { font-size: 13.5px; color: var(--text); font-weight: 600; word-break: break-word; }
+  .set-item input.set-in { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; }
+  .set-note { font-size: 12px; color: var(--muted); padding: 8px 2px 0; min-height: 1em; }
   .set-toggle-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: 10px; }
   .set-toggle-row .set-tt { flex: 1; }
   .set-toggle-row .set-tt b { display: block; font-size: 13.5px; color: var(--ink); font-weight: 700; }
@@ -1006,6 +1008,16 @@
           <div class="set-item"><span class="set-k">Role</span><span class="set-v" id="setAcctRole">—</span></div>
           <div class="set-item" id="setAdminRow" hidden><span class="set-k">Access</span><span class="set-v"><span class="set-admin-badge"><svg class="ic" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 3l7 4v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V7z"/></svg>Administrator</span></span></div>
         </div>
+      </div>
+
+      <div class="set-group">
+        <h4>Weekly report email</h4>
+        <div class="set-list">
+          <div class="set-item"><label class="set-k" for="setMgrName">Manager</label><input class="set-in" type="text" id="setMgrName" placeholder="Manager's name" autocomplete="off"></div>
+          <div class="set-item"><label class="set-k" for="setMgrEmail">Manager email</label><input class="set-in" type="email" id="setMgrEmail" placeholder="manager@gmail.com" autocomplete="off"></div>
+          <div class="set-item"><span class="set-k">Send from</span><span class="set-v" id="setSenderEmail">Your Gmail (chosen at the first Google sign-in)</span></div>
+        </div>
+        <div class="set-note" id="setMgrNote"></div>
       </div>
 
       <div class="set-group">
@@ -2399,7 +2411,9 @@ async function gmailSignIn(win) {
   const state = randomString(16);
   win.location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
     client_id: GMAIL_API.clientId, response_type: "token", redirect_uri: GMAIL_API.redirectUri,
-    scope: GMAIL_API.scopes, state, include_granted_scopes: "true", prompt: "select_account",
+    scope: GMAIL_API.scopes, state, include_granted_scopes: "true",
+    // Pre-select the Gmail you sent from last time; otherwise let you pick an account.
+    ...((profile && profile.senderEmail) ? { login_hint: profile.senderEmail } : { prompt: "select_account" }),
   });
   const q = await new Promise((resolve, reject) => {
     const started = Date.now();
@@ -2434,6 +2448,20 @@ async function createGmailDraft(token, eml) {
   return j;   // { id, message: { id, threadId } }
 }
 const GMAIL_COMPOSE = "https://mail.google.com/mail/?view=cm&fs=1";
+// Which Gmail the token belongs to, so the draft opens in that account even when
+// several Google accounts are signed in. gmail.compose is allowed to read this.
+async function gmailAddress(token) {
+  try {
+    const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: "Bearer " + token } });
+    const j = await res.json();
+    return res.ok && j.emailAddress ? String(j.emailAddress).toLowerCase() : "";
+  } catch (e) { return ""; }
+}
+// Opens Gmail's compose window on that draft: To, subject, body and PDF all filled in.
+function gmailDraftUrl(messageId, account) {
+  return "https://mail.google.com/mail/u/" + (account ? "?authuser=" + encodeURIComponent(account) : "0/") +
+    "#drafts?compose=" + encodeURIComponent(messageId);
+}
 
 if (emailReportBtn) emailReportBtn.addEventListener("click", async () => {
   if (isReadOnly()) return;
@@ -2465,14 +2493,17 @@ if (emailReportBtn) emailReportBtn.addEventListener("click", async () => {
     try {
       const eml = buildEml({ to, subject, text, html, pdfB64: doc.output("datauristring").split(",")[1], pdfName: filename, unsent: false });
       const cached = cachedGmailToken();
-      let draft;
-      try { draft = await createGmailDraft(cached || await gmailSignIn(win), eml); }
+      let token = cached || await gmailSignIn(win), draft;
+      try { draft = await createGmailDraft(token, eml); }
       catch (err) {
         if (!cached || err.status !== 401) throw err;                       // a saved sign-in may have expired: sign in once more
-        draft = await createGmailDraft(await gmailSignIn(win), eml);
+        token = await gmailSignIn(win);
+        draft = await createGmailDraft(token, eml);
       }
-      win.location.href = "https://mail.google.com/mail/u/0/#drafts?compose=" + encodeURIComponent(draft.message.id);
-      setShareNote("✓ Your email is ready in Gmail with " + filename + " attached (also saved in your Drafts). Review it and press Send.");
+      const sender = await gmailAddress(token);
+      if (sender && profile && profile.senderEmail !== sender) saveManagerField("senderEmail", sender, "");
+      win.location.href = gmailDraftUrl(draft.message.id, sender);
+      setShareNote("✓ Gmail" + (sender ? " (" + sender + ")" : "") + " is open on your email to " + to + ", with " + filename + " attached. Review it and press Send.");
       markReportPrepared(days[0].key, to);
     } catch (e) {
       try { win.close(); } catch (e2) {}
@@ -2965,6 +2996,10 @@ function populateSettings() {
   setTextSafe("setAcctRole", me.role || "—");
   const adminRow = document.getElementById("setAdminRow");
   if (adminRow) adminRow.hidden = !isAdmin();
+  const mn = document.getElementById("setMgrName"); if (mn) { mn.value = me.managerName || ""; mn.disabled = isReadOnly(); }
+  const mm = document.getElementById("setMgrEmail"); if (mm) { mm.value = me.managerEmail || ""; mm.disabled = isReadOnly(); }
+  setTextSafe("setSenderEmail", me.senderEmail || "Your Gmail (chosen at the first Google sign-in)");
+  setTextSafe("setMgrNote", "");
   const gt = document.getElementById("glassToggle"); if (gt) gt.checked = glassOn;
   const dt = document.getElementById("darkToggle"); if (dt) dt.checked = theme === "dark";
 }
@@ -2976,6 +3011,18 @@ if (openSettingsBtn) openSettingsBtn.addEventListener("click", openSettings);
 document.getElementById("settingsClose").addEventListener("click", closeSettings);
 document.getElementById("settingsDone").addEventListener("click", closeSettings);
 document.getElementById("settingsSignOut").addEventListener("click", () => { closeSettings(); auth.signOut(); });
+document.getElementById("setMgrName").addEventListener("change", async (e) => {
+  await saveManagerField("managerName", e.target.value.trim(), "");
+  setTextSafe("setMgrNote", "Saved.");
+  if (typeof syncShareControls === "function") syncShareControls();
+});
+document.getElementById("setMgrEmail").addEventListener("change", async (e) => {
+  const em = e.target.value.trim().toLowerCase();
+  if (em && !EMAIL_RE.test(em)) { setTextSafe("setMgrNote", "That doesn't look like a valid email address."); return; }
+  await saveManagerField("managerEmail", em, "");
+  setTextSafe("setMgrNote", em ? "Saved. Weekly reports will be addressed to " + em + "." : "Manager email cleared.");
+  if (typeof syncShareControls === "function") syncShareControls();
+});
 document.getElementById("glassToggle").addEventListener("change", (e) => setGlass(e.target.checked));
 document.getElementById("darkToggle").addEventListener("change", (e) => setTheme(e.target.checked ? "dark" : "light"));
 settingsModal.addEventListener("click", (e) => { if (e.target === settingsModal) closeSettings(); });
